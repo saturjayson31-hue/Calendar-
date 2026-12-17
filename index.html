@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClassMate</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1d4ed8">
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--fg:#1c2333;--mut:#667;--ac:#1d4ed8;--line:#d9dce6}
+@media(prefers-color-scheme:dark){:root{--bg:#12151d;--card:#1c212d;--fg:#e8ebf4;--mut:#9aa3b8;--ac:#6d93ff;--line:#313849}}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:640px;margin:auto;padding:16px 16px 90px}
+h1{font-size:22px}h2{font-size:17px;margin-top:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+small{color:var(--mut)}
+input,select,button{font:inherit;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+form{display:grid;gap:8px}button.on,button.main{background:var(--ac);color:#fff;border-color:var(--ac)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.head{display:flex;justify-content:space-between;align-items:center}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-bottom:6px}
+.cal button{padding:6px 0;height:46px}.cal .today{border:2px solid var(--ac)}.cal span{display:flex;justify-content:center;gap:3px;height:6px}
+.cal u{width:6px;height:6px;border-radius:3px;background:var(--ac)}.cal .on u{background:#fff}.cal u.ev,.cal .on u.ev{background:#f59e0b}.evt{color:#f59e0b}
+.shade{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px;z-index:1}
+.pop{background:var(--bg);border-radius:16px;padding:0 16px 16px;width:100%;max-width:480px;max-height:85vh;overflow:auto}
+fieldset{border:1px solid var(--line);border-radius:10px;display:grid;gap:8px}.days label{margin-right:10px;white-space:nowrap}
+.warn{color:#d97706}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;border:0;border-radius:0;padding:14px 2px;font-size:14px}
+</style></head><body><main id="app"></main><nav id="nav"></nav>
+<script>
+const KEY='classmate-v2',DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],SH=DAYS.map(d=>d.slice(0,3)),TABS=['Calendar','Events','Summary','Settings'];
+const C=(code,name,units,room,...slots)=>({id:code.replace(/\W/g,''),code,name,units,room,slots:slots.map(([days,start,end])=>({days,start,end}))});
+const START=()=>[
+ C('GEC 3','Ethics',3,'B408',[[2,4],'13:00','14:30']),
+ C('PT 101','Platform Technologies',5,'LAB C',[[4],'09:00','11:00'],[[5],'11:00','14:00']),
+ C('IP 101','Professional Issues in Computing',3,'LAB B',[[3],'07:00','10:00']),
+ C('CC 103','Computer Programming 2',5,'LAB B',[[5],'14:00','17:00']),
+ C('WS 101','Web Systems and Technologies',3,'LAB D',[[2,4],'11:30','13:00']),
+ C('PATH FIT 2','Exercise-Based Fitness Activities',2,'B414',[[5],'08:00','10:00']),
+ C('NSTP 2','Civic Welfare Training Service 2',3,'G306',[[2,4],'15:00','16:30'])];
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const iso=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+// accepts the current format and backups/data from the first version
+function convert(x){
+ if(!x||!Array.isArray(x.classes)||!Array.isArray(x.events))return null;
+ const clean=i=>String(i||uid()).replace(/\W/g,'');
+ return {events:x.events.map(e=>({...e,id:clean(e.id)})),classes:x.classes.map(c=>c.slots?{...c,id:clean(c.id),slots:c.slots.map(t=>({days:t.days.map(Number),start:t.start,end:t.end}))}
+  :{id:clean(c.id),code:'',name:c.name,units:0,room:c.room||'',...(c.date?{date:c.date,slots:[{days:[],start:c.start,end:c.end}]}:{slots:[{days:[Number(c.day)],start:c.start,end:c.end}]})})};
+}
+function initial(){
+ const old=convert(read('classmate-v1'));
+ return {classes:[...START(),...(old?old.classes.filter(c=>c.date):[])],events:old?old.events:[]};
+}
+let db=convert(read(KEY))||initial(),tab='Calendar',day=iso(),month=day.slice(0,7),editing=null,popup=false;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Could not save on this device.')}render()};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mins=t=>{const [h,m]=t.split(':');return h*60+ +m};
+const t12=t=>{const m=mins(t),h=Math.floor(m/60);return (h%12||12)+':'+String(m%60).padStart(2,'0')+(h<12?' AM':' PM')};
+const hrs=m=>+(m/60).toFixed(2)+' h';
+const title=c=>(c.code?c.code+' – ':'')+c.name;
+function onDate(d){
+ const w=new Date(d+'T00:00').getDay();
+ return db.classes.flatMap(c=>c.slots.filter(t=>c.date?c.date==d:t.days.includes(w)).map(t=>({c,...t}))).sort((a,b)=>a.start.localeCompare(b.start));
+}
+const card=(x,btn)=>`<div class="card"><b>${esc(title(x.c))}</b><br><small>${t12(x.start)} – ${t12(x.end)} (${hrs(mins(x.end)-mins(x.start))})${x.c.room?' · '+esc(x.c.room):''}</small>${btn?`<div class="row"><button data-edit="${x.c.id}">Edit</button></div>`:''}</div>`;
+const evCard=(e,del)=>`<div class="card"><b>${esc(e.title)}</b><br><small>${esc(e.date)} ${e.time?t12(e.time):''}</small>${del?`<div class="row"><button data-del="events" data-id="${e.id}">Delete</button></div>`:''}</div>`;
+function conflicts(){
+ const out=[],all=db.classes.flatMap(c=>c.slots.map(t=>({c,...t})));
+ all.forEach((a,i)=>all.slice(i+1).forEach(b=>{
+  if(!(a.start<b.end&&b.start<a.end))return;
+  const wd=c=>new Date(c.date+'T00:00').getDay();
+  let when='';
+  if(a.c.date&&b.c.date){if(a.c.date==b.c.date)when=a.c.date}
+  else if(a.c.date){if(b.days.includes(wd(a.c)))when=a.c.date}
+  else if(b.c.date){if(a.days.includes(wd(b.c)))when=b.c.date}
+  else when=a.days.filter(d=>b.days.includes(d)).map(d=>SH[d]).join(', ');
+  if(when)out.push(`${when}: ${title(a.c)} overlaps ${title(b.c)}`);
+ }));
+ return out;
+}
+const slotRow=(t={days:[],start:'',end:''},once)=>`<fieldset class="slot"><div class="days" ${once?'hidden':''}>${SH.map((d,i)=>`<label><input type="checkbox" value="${i}" ${t.days.includes(i)?'checked':''}> ${d}</label>`).join('')}</div>
+<label>Start <input type="time" class="start" required value="${t.start}"></label><label>End <input type="time" class="end" required value="${t.end}"></label><button type="button" class="drop">Remove this time</button></fieldset>`;
+const views={
+Calendar(){
+ const [y,m]=month.split('-').map(Number),first=new Date(y,m-1,1),len=new Date(y,m,0).getDate();
+ let cells=SH.map(d=>`<small>${d}</small>`).join('')+'<i></i>'.repeat(first.getDay());
+ for(let n=1;n<=len;n++){const d=month+'-'+String(n).padStart(2,'0'),c=onDate(d).length,e=db.events.some(x=>x.date==d);
+  cells+=`<button data-date="${d}" class="${d==day?'on':''} ${d==iso()?'today':''}">${n}<span>${c?'<u></u>':''}${e?'<u class="ev"></u>':''}</span></button>`}
+ const list=onDate(day),ev=db.events.filter(e=>e.date==day),total=list.reduce((n,x)=>n+mins(x.end)-mins(x.start),0);
+ return `<div class="head"><button data-month="-1" aria-label="Previous month">‹</button><h1>${first.toLocaleString('en',{month:'long',year:'numeric'})}</h1><button data-month="1" aria-label="Next month">›</button></div>
+ <div class="cal">${cells}</div><small>● class &nbsp; <span class="evt">●</span> event — tap a day to see it</small>
+ ${popup?`<div class="shade"><div class="pop" role="dialog" aria-modal="true"><h2>${new Date(day+'T00:00').toLocaleDateString('en',{weekday:'long',month:'long',day:'numeric'})}</h2>
+ ${list.length?`<small>${list.length} class${list.length>1?'es':''} · ${hrs(total)}</small>`:''}${list.map(x=>card(x,1)).join('')}${ev.map(e=>evCard(e)).join('')}${list.length||ev.length?'':'<p>Nothing scheduled.</p>'}
+ <div class="row"><button class="main" id="addHere">+ Add on this date</button><button id="close">Close</button></div></div></div>`:''}`},
+Events(){
+ return `<h1>School events</h1><form id="evf"><input name="title" placeholder="Event, exam or deadline" required><input type="date" name="date" required><input type="time" name="time"><button class="main">Add event</button></form>
+ ${[...db.events].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>evCard(e,1)).join('')}`},
+Summary(){
+ const weekly=db.classes.filter(c=>!c.date),units=weekly.reduce((n,c)=>n+Number(c.units||0),0);
+ const per=DAYS.map((d,i)=>weekly.flatMap(c=>c.slots.filter(t=>t.days.includes(i))).reduce((n,t)=>n+mins(t.end)-mins(t.start),0));
+ const bad=conflicts();
+ return `<h1>Summary</h1><div class="card">Subjects: <b>${weekly.length}</b><br>Total units: <b>${units}</b><br>Class hours per week: <b>${hrs(per.reduce((a,b)=>a+b,0))}</b></div>
+ <h2>Hours per day</h2><div class="card">${DAYS.map((d,i)=>per[i]?`${d}: <b>${hrs(per[i])}</b><br>`:'').join('')||'No weekly classes.'}</div>
+ <h2>Time conflicts</h2><div class="card">${bad.length?bad.map(b=>`<div class="warn">${esc(b)}</div>`).join(''):'None found.'}</div>`},
+Settings(){
+ const c=db.classes.find(x=>x.id==editing)||{slots:[undefined]},once=editing=='new'||!!c.date;
+ return `<h1>${c.id?'Edit schedule':'Add schedule'}</h1><form id="sf"><input name="code" placeholder="Course code (optional)" value="${esc(c.code)}"><input name="name" placeholder="Subject or activity" required value="${esc(c.name)}">
+ <input name="units" type="number" min="0" step="0.5" placeholder="Units (optional)" value="${esc(c.units)}"><input name="room" placeholder="Room (optional)" value="${esc(c.room)}">
+ <label>Repeat <select name="repeat" id="repeat"><option value="weekly">Every week</option><option value="once" ${once?'selected':''}>One date only</option></select></label>
+ <label id="dt" ${once?'':'hidden'}>Date <input type="date" name="date" value="${c.date||day}"></label>
+ <div id="slots">${c.slots.map(t=>slotRow(t,once)).join('')}</div><button type="button" id="more">+ Another time</button>
+ <button class="main">${c.id?'Save changes':'Add schedule'}</button>${c.id?'<button type="button" id="cancel">Cancel</button>':''}</form>
+ <h2>Saved schedules</h2>${db.classes.map(x=>`<div class="card"><b>${esc(title(x))}</b><br><small>${x.slots.map(t=>`${x.date||t.days.map(d=>SH[d]).join(', ')} · ${t12(t.start)} – ${t12(t.end)}`).join('<br>')}${x.room?'<br>'+esc(x.room):''}${x.units?' · '+esc(x.units)+' units':''}</small><div class="row"><button data-edit="${x.id}">Edit</button><button data-del="classes" data-id="${x.id}">Delete</button></div></div>`).join('')||'<p>None yet.</p>'}
+ <h2>Backup</h2><p><small>Data stays on this device. Restoring replaces it.</small></p><div class="row"><button id="exp">Export backup</button></div><p><label>Restore <input type="file" id="imp" accept=".json"></label></p>`}
+};
+function render(){app.innerHTML=views[tab]();nav.innerHTML=TABS.map(t=>`<button data-tab="${t}" class="${t==tab?'on':''}">${t}</button>`).join('')}
+document.addEventListener('click',e=>{
+ if(e.target.classList.contains('shade')){popup=false;return render()}
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.tab){tab=d.tab;editing=null;popup=false;render()}
+ else if(d.date){day=d.date;popup=true;render()}
+ else if(d.month){const [y,m]=month.split('-').map(Number);month=iso(new Date(y,m-1+Number(d.month),1)).slice(0,7);day=month+'-01';render()}
+ else if(b.id=='close'){popup=false;render()}
+ else if(b.id=='addHere'||d.edit){editing=d.edit||'new';tab='Settings';popup=false;render();scrollTo(0,0)}
+ else if(b.id=='cancel'){editing=null;render()}
+ else if(b.id=='more'){slots.insertAdjacentHTML('beforeend',slotRow(undefined,repeat.value=='once'))}
+ else if(b.classList.contains('drop')){if(slots.children.length>1)b.closest('.slot').remove();else alert('Keep at least one time.')}
+ else if(d.del&&confirm('Delete this?')){db[d.del]=db[d.del].filter(x=>x.id!=d.id);if(editing==d.id)editing=null;save()}
+ else if(b.id=='exp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='classmate-backup-'+iso()+'.json';a.click()}
+});
+document.addEventListener('submit',e=>{
+ e.preventDefault();const f=e.target,o=Object.fromEntries(new FormData(f));
+ if(f.id=='evf'){db.events.push({id:uid(),...o});return save()}
+ const once=o.repeat=='once';
+ if(once&&!o.date)return alert('Pick a date.');
+ const list=[...f.querySelectorAll('.slot')].map(r=>({days:once?[]:[...r.querySelectorAll(':checked')].map(i=>+i.value),start:r.querySelector('.start').value,end:r.querySelector('.end').value}));
+ if(list.some(t=>t.end<=t.start))return alert('End time must be after start time. Check AM and PM.');
+ if(!once&&list.some(t=>!t.days.length))return alert('Tick at least one day for each time.');
+ const item={id:editing&&editing!='new'?editing:uid(),code:o.code.trim(),name:o.name.trim(),units:Number(o.units||0),room:o.room.trim(),slots:list};
+ if(once)item.date=o.date;
+ const i=db.classes.findIndex(x=>x.id==item.id);
+ if(i<0)db.classes.push(item);else db.classes[i]=item;
+ editing=null;
+ if(once){day=item.date;month=day.slice(0,7)}
+ tab='Calendar';popup=once;save();
+ const bad=conflicts().filter(t=>t.includes(title(item)));
+ if(bad.length)alert('Saved, but there is a time conflict:\n'+bad.join('\n'));
+});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&popup){popup=false;render()}});
+document.addEventListener('change',async e=>{
+ if(e.target.id=='repeat'){const once=e.target.value=='once';dt.hidden=!once;document.querySelectorAll('.days').forEach(x=>x.hidden=once)}
+ if(e.target.id=='imp'){try{const x=convert(JSON.parse(await e.target.files[0].text()));if(!x)throw 0;
+  if(confirm('Replace current data with this backup?')){db=x;save();alert('Restored.')}}catch(err){alert('That is not a valid backup file.')}}
+});
+render();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+</script></body></html>
