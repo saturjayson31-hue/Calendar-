@@ -1,9 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ClassMate</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1d4ed8">
+<title>Class Schedule</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1d4ed8">
 <style>
-:root{--bg:#f5f6fa;--card:#fff;--fg:#1c2333;--mut:#667;--ac:#1d4ed8;--line:#d9dce6}
-@media(prefers-color-scheme:dark){:root{--bg:#12151d;--card:#1c212d;--fg:#e8ebf4;--mut:#9aa3b8;--ac:#6d93ff;--line:#313849}}
+:root{--bg:#f3f7ff;--card:#fff;--fg:#1c2333;--mut:#667;--ac:#1d4ed8;--line:#d9dce6}
 *{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
 main{max-width:640px;margin:auto;padding:16px 16px 90px}
 h1{font-size:22px}h2{font-size:17px;margin-top:24px}
@@ -22,6 +21,30 @@ fieldset{border:1px solid var(--line);border-radius:10px;display:grid;gap:8px}.d
 .warn{color:#d97706}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
 nav button{flex:1;border:0;border-radius:0;padding:14px 2px;font-size:14px}
+.banner{background:linear-gradient(120deg,#1d4ed8,#3b82f6,#1d4ed8);background-size:200% 200%;animation:flow 7s ease infinite;color:#fff;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 8px 24px #1d4ed840}
+.banner h1{margin:0 0 10px;font-size:20px}.banner b{font-size:17px}.banner div{margin-top:4px;opacity:.95}
+.dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:#fff;margin-right:6px;animation:pulse 1.4s infinite}
+.bar{height:8px;background:#dbe6ff;border-radius:4px;margin:4px 0 10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);border-radius:4px;transform-origin:left}
+.card{box-shadow:0 2px 10px #1d4ed814;border-left:4px solid var(--ac)}
+button{cursor:pointer;transition:transform .15s,background .2s,box-shadow .2s;-webkit-tap-highlight-color:transparent}button:active{transform:scale(.92)}
+.cal{touch-action:pan-y}.cal .today{animation:ring 2s infinite}
+nav{box-shadow:0 -4px 16px #1d4ed81a}nav button.on{border-radius:14px 14px 0 0}
+.enter h1,.enter .card,.enter form{animation:up .4s both}
+.enter .card:nth-of-type(2){animation-delay:.06s}.enter .card:nth-of-type(3){animation-delay:.12s}.enter .card:nth-of-type(n+4){animation-delay:.18s}
+.enter .bar i{animation:grow .8s .15s both}
+.enter .banner{animation:up .4s both,flow 7s ease infinite}
+.from-right .cal{animation:right .35s both}.from-left .cal{animation:left .35s both}
+.opening .shade{animation:fade .2s both}.opening .pop{animation:pop .35s cubic-bezier(.2,1.4,.4,1) both}.opening .pop .card{animation:up .35s .1s both}
+@keyframes flow{50%{background-position:100% 50%}}
+@keyframes pulse{50%{opacity:.25;transform:scale(1.5)}}
+@keyframes ring{0%{box-shadow:0 0 0 0 #1d4ed866}100%{box-shadow:0 0 0 8px #1d4ed800}}
+@keyframes up{from{opacity:0;transform:translateY(16px)}}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes right{from{opacity:0;transform:translateX(40px)}}
+@keyframes left{from{opacity:0;transform:translateX(-40px)}}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;transform:scale(.8) translateY(30px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body><main id="app"></main><nav id="nav"></nav>
 <script>
 const KEY='classmate-v2',DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],SH=DAYS.map(d=>d.slice(0,3)),TABS=['Calendar','Events','Summary','Settings'];
@@ -84,8 +107,8 @@ Calendar(){
  for(let n=1;n<=len;n++){const d=month+'-'+String(n).padStart(2,'0'),c=onDate(d).length,e=db.events.some(x=>x.date==d);
   cells+=`<button data-date="${d}" class="${d==day?'on':''} ${d==iso()?'today':''}">${n}<span>${c?'<u></u>':''}${e?'<u class="ev"></u>':''}</span></button>`}
  const list=onDate(day),ev=db.events.filter(e=>e.date==day),total=list.reduce((n,x)=>n+mins(x.end)-mins(x.start),0);
- return `<div class="head"><button data-month="-1" aria-label="Previous month">‹</button><h1>${first.toLocaleString('en',{month:'long',year:'numeric'})}</h1><button data-month="1" aria-label="Next month">›</button></div>
- <div class="cal">${cells}</div><small>● class &nbsp; <span class="evt">●</span> event — tap a day to see it</small>
+ return `<div class="banner" id="banner">${banner()}</div><div class="head"><button data-month="-1" aria-label="Previous month">‹</button><h1>${first.toLocaleString('en',{month:'long',year:'numeric'})}</h1><button data-month="1" aria-label="Next month">›</button></div>
+ <div class="cal">${cells}</div><small>● class &nbsp; <span class="evt">●</span> event — tap a day · swipe to change month</small>
  ${popup?`<div class="shade"><div class="pop" role="dialog" aria-modal="true"><h2>${new Date(day+'T00:00').toLocaleDateString('en',{weekday:'long',month:'long',day:'numeric'})}</h2>
  ${list.length?`<small>${list.length} class${list.length>1?'es':''} · ${hrs(total)}</small>`:''}${list.map(x=>card(x,1)).join('')}${ev.map(e=>evCard(e)).join('')}${list.length||ev.length?'':'<p>Nothing scheduled.</p>'}
  <div class="row"><button class="main" id="addHere">+ Add on this date</button><button id="close">Close</button></div></div></div>`:''}`},
@@ -97,7 +120,7 @@ Summary(){
  const per=DAYS.map((d,i)=>weekly.flatMap(c=>c.slots.filter(t=>t.days.includes(i))).reduce((n,t)=>n+mins(t.end)-mins(t.start),0));
  const bad=conflicts();
  return `<h1>Summary</h1><div class="card">Subjects: <b>${weekly.length}</b><br>Total units: <b>${units}</b><br>Class hours per week: <b>${hrs(per.reduce((a,b)=>a+b,0))}</b></div>
- <h2>Hours per day</h2><div class="card">${DAYS.map((d,i)=>per[i]?`${d}: <b>${hrs(per[i])}</b><br>`:'').join('')||'No weekly classes.'}</div>
+ <h2>Hours per day</h2><div class="card">${DAYS.map((d,i)=>per[i]?`${d}: <b>${hrs(per[i])}</b><div class="bar"><i style="width:${Math.round(100*per[i]/Math.max(...per))}%"></i></div>`:'').join('')||'No weekly classes.'}</div>
  <h2>Time conflicts</h2><div class="card">${bad.length?bad.map(b=>`<div class="warn">${esc(b)}</div>`).join(''):'None found.'}</div>`},
 Settings(){
  const c=db.classes.find(x=>x.id==editing)||{slots:[undefined]},once=editing=='new'||!!c.date;
@@ -110,20 +133,44 @@ Settings(){
  <h2>Saved schedules</h2>${db.classes.map(x=>`<div class="card"><b>${esc(title(x))}</b><br><small>${x.slots.map(t=>`${x.date||t.days.map(d=>SH[d]).join(', ')} · ${t12(t.start)} – ${t12(t.end)}`).join('<br>')}${x.room?'<br>'+esc(x.room):''}${x.units?' · '+esc(x.units)+' units':''}</small><div class="row"><button data-edit="${x.id}">Edit</button><button data-del="classes" data-id="${x.id}">Delete</button></div></div>`).join('')||'<p>None yet.</p>'}
  <h2>Backup</h2><p><small>Data stays on this device. Restoring replaces it.</small></p><div class="row"><button id="exp">Export backup</button></div><p><label>Restore <input type="file" id="imp" accept=".json"></label></p>`}
 };
-function render(){app.innerHTML=views[tab]();nav.innerHTML=TABS.map(t=>`<button data-tab="${t}" class="${t==tab?'on':''}">${t}</button>`).join('')}
+function banner(){
+ const now=new Date(),t=now.getHours()*60+now.getMinutes();
+ const hi=t<720?'Good morning':t<1080?'Good afternoon':'Good evening';
+ let line='';
+ for(let i=0;i<8&&!line;i++){
+  const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i),x=onDate(iso(d)).find(x=>i>0||mins(x.end)>t);
+  if(!x)continue;
+  const live=i==0&&mins(x.start)<=t,left=mins(x.start)-t,span=n=>n>=60?Math.floor(n/60)+'h '+n%60+'m':n+' min';
+  const label=live?'<span class="dot"></span>Ongoing · ends in '+span(mins(x.end)-t):i==0?'Next class in '+span(left):'Next: '+(i==1?'Tomorrow':DAYS[d.getDay()]);
+  line=`<div>${label}</div><b>${esc(title(x.c))}</b><div>${t12(x.start)} – ${t12(x.end)}${x.c.room?' · '+esc(x.c.room):''}</div>`;
+ }
+ return `<h1>${hi}!</h1>${line||'<div>No upcoming classes.</div>'}`;
+}
+let seen='',wasOpen=false,slide='';
+function render(){
+ const view=tab+editing,fresh=view!=seen;
+ app.className=[fresh?'enter':'',popup&&!wasOpen?'opening':'',slide].join(' ').trim();
+ app.innerHTML=views[tab]();seen=view;wasOpen=popup;slide='';
+ nav.innerHTML=TABS.map(t=>`<button data-tab="${t}" class="${t==tab?'on':''}">${t}</button>`).join('');
+}
+setInterval(()=>{const el=document.getElementById('banner');if(el)el.innerHTML=banner()},15000);
+function move(n){const [y,m]=month.split('-').map(Number);month=iso(new Date(y,m-1+n,1)).slice(0,7);day=month+'-01';slide=n>0?'from-right':'from-left';render()}
+let sx=null,sy=0;
+document.addEventListener('touchstart',e=>{sx=e.target.closest('.cal')?e.touches[0].clientX:null;sy=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchend',e=>{if(sx===null)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;sx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1)},{passive:true});
 document.addEventListener('click',e=>{
  if(e.target.classList.contains('shade')){popup=false;return render()}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.tab){tab=d.tab;editing=null;popup=false;render()}
  else if(d.date){day=d.date;popup=true;render()}
- else if(d.month){const [y,m]=month.split('-').map(Number);month=iso(new Date(y,m-1+Number(d.month),1)).slice(0,7);day=month+'-01';render()}
+ else if(d.month){move(Number(d.month))}
  else if(b.id=='close'){popup=false;render()}
  else if(b.id=='addHere'||d.edit){editing=d.edit||'new';tab='Settings';popup=false;render();scrollTo(0,0)}
  else if(b.id=='cancel'){editing=null;render()}
  else if(b.id=='more'){slots.insertAdjacentHTML('beforeend',slotRow(undefined,repeat.value=='once'))}
  else if(b.classList.contains('drop')){if(slots.children.length>1)b.closest('.slot').remove();else alert('Keep at least one time.')}
  else if(d.del&&confirm('Delete this?')){db[d.del]=db[d.del].filter(x=>x.id!=d.id);if(editing==d.id)editing=null;save()}
- else if(b.id=='exp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='classmate-backup-'+iso()+'.json';a.click()}
+ else if(b.id=='exp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='class-schedule-backup-'+iso()+'.json';a.click()}
 });
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target,o=Object.fromEntries(new FormData(f));
