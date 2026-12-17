@@ -21,7 +21,7 @@ fieldset{border:1px solid var(--line);border-radius:10px;display:grid;gap:8px}.d
 .warn{color:#d97706}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
 nav button{flex:1;border:0;border-radius:0;padding:14px 2px;font-size:14px}
-.banner{background:linear-gradient(120deg,#1d4ed8,#3b82f6,#1d4ed8);background-size:200% 200%;animation:flow 7s ease infinite;color:#fff;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 8px 24px #1d4ed840}
+.banner{background:linear-gradient(120deg,var(--ac),color-mix(in srgb,var(--ac) 65%,white),var(--ac));background-size:200% 200%;animation:flow 7s ease infinite;color:#fff;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 8px 24px #1d4ed840}
 .banner h1{margin:0 0 10px;font-size:20px}.banner b{font-size:17px}.banner div{margin-top:4px;opacity:.95}
 .dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:#fff;margin-right:6px;animation:pulse 1.4s infinite}
 .bar{height:8px;background:#dbe6ff;border-radius:4px;margin:4px 0 10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);border-radius:4px;transform-origin:left}
@@ -45,6 +45,13 @@ nav{box-shadow:0 -4px 16px #1d4ed81a}nav button.on{border-radius:14px 14px 0 0}
 @keyframes fade{from{opacity:0}}
 @keyframes pop{from{opacity:0;transform:scale(.8) translateY(30px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}summary{font-weight:600;cursor:pointer}details>*+*{margin-top:8px}
+textarea{font:13px ui-monospace,monospace;width:100%;min-height:150px;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.swatch{width:40px;height:40px;border-radius:20px;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+body.hasbg{background-size:cover;background-position:center;background-attachment:fixed}
+body.hasbg .cal{background:var(--card);border-radius:10px;padding:6px}body.hasbg #app>small{display:block}
+body.hasbg .head,body.hasbg #app>h1,body.hasbg #app>h2,body.hasbg #app>small{background:var(--card);border-radius:10px;padding:4px 10px}
+body.dark{--bg:#0f1420;--card:#1a2233;--fg:#e8ecf7;--mut:#9ba6c0;--line:#2e3950}body.dark .bar{background:#2e3950}
 </style></head><body><main id="app"></main><nav id="nav"></nav>
 <script>
 const KEY='classmate-v2',DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],SH=DAYS.map(d=>d.slice(0,3)),TABS=['Calendar','Events','Summary','Settings'];
@@ -61,17 +68,22 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const iso=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 // accepts the current format and backups/data from the first version
+const DEF={color:'#1d4ed8',dark:false,from:'',to:'',name:'',remind:15};
+function cleanSettings(v){
+ v={...DEF,...v};const date=d=>/^\d{4}-\d\d-\d\d$/.test(d)?d:'';
+ return {color:/^#[0-9a-f]{6}$/i.test(v.color)?v.color:DEF.color,dark:!!v.dark,from:date(v.from),to:date(v.to),name:String(v.name||'').slice(0,30),remind:Number(v.remind)||0};
+}
 function convert(x){
  if(!x||!Array.isArray(x.classes)||!Array.isArray(x.events))return null;
  const clean=i=>String(i||uid()).replace(/\W/g,'');
- return {events:x.events.map(e=>({...e,id:clean(e.id)})),classes:x.classes.map(c=>c.slots?{...c,id:clean(c.id),slots:c.slots.map(t=>({days:t.days.map(Number),start:t.start,end:t.end}))}
+ return {settings:cleanSettings(x.settings),skips:x.skips&&typeof x.skips=='object'?x.skips:{},events:x.events.map(e=>({...e,id:clean(e.id)})),classes:x.classes.map(c=>c.slots?{...c,id:clean(c.id),slots:c.slots.map(t=>({days:t.days.map(Number),start:t.start,end:t.end}))}
   :{id:clean(c.id),code:'',name:c.name,units:0,room:c.room||'',...(c.date?{date:c.date,slots:[{days:[],start:c.start,end:c.end}]}:{slots:[{days:[Number(c.day)],start:c.start,end:c.end}]})})};
 }
 function initial(){
  const old=convert(read('classmate-v1'));
- return {classes:[...START(),...(old?old.classes.filter(c=>c.date):[])],events:old?old.events:[]};
+ return {settings:{...DEF},skips:{},classes:[...START(),...(old?old.classes.filter(c=>c.date):[])],events:old?old.events:[]};
 }
-let db=convert(read(KEY))||initial(),tab='Calendar',day=iso(),month=day.slice(0,7),editing=null,popup=false;
+let db=convert(read(KEY))||initial(),tab='Calendar',day=iso(),month=day.slice(0,7),editing=null,popup=false,editEv=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Could not save on this device.')}render()};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const mins=t=>{const [h,m]=t.split(':');return h*60+ +m};
@@ -80,10 +92,11 @@ const hrs=m=>+(m/60).toFixed(2)+' h';
 const title=c=>(c.code?c.code+' – ':'')+c.name;
 function onDate(d){
  const w=new Date(d+'T00:00').getDay();
- return db.classes.flatMap(c=>c.slots.filter(t=>c.date?c.date==d:t.days.includes(w)).map(t=>({c,...t}))).sort((a,b)=>a.start.localeCompare(b.start));
+ const {from,to}=db.settings,term=(!from||d>=from)&&(!to||d<=to);
+ return db.classes.flatMap(c=>c.slots.filter(t=>c.date?c.date==d:term&&t.days.includes(w)&&!(db.skips[d]||[]).includes(c.id)).map(t=>({c,...t}))).sort((a,b)=>a.start.localeCompare(b.start));
 }
-const card=(x,btn)=>`<div class="card"><b>${esc(title(x.c))}</b><br><small>${t12(x.start)} – ${t12(x.end)} (${hrs(mins(x.end)-mins(x.start))})${x.c.room?' · '+esc(x.c.room):''}</small>${btn?`<div class="row"><button data-edit="${x.c.id}">Edit</button></div>`:''}</div>`;
-const evCard=(e,del)=>`<div class="card"><b>${esc(e.title)}</b><br><small>${esc(e.date)} ${e.time?t12(e.time):''}</small>${del?`<div class="row"><button data-del="events" data-id="${e.id}">Delete</button></div>`:''}</div>`;
+const card=(x,btn)=>`<div class="card"><b>${esc(title(x.c))}</b><br><small>${t12(x.start)} – ${t12(x.end)} (${hrs(mins(x.end)-mins(x.start))})${x.c.room?' · '+esc(x.c.room):''}</small>${btn?`<div class="row"><button data-edit="${x.c.id}">Edit</button>${x.c.date?'':`<button data-skip="${x.c.id}">No class this day</button>`}</div>`:''}</div>`;
+const evCard=(e,del)=>`<div class="card"><b>${esc(e.title)}</b><br><small>${esc(e.date)} ${e.time?t12(e.time):''}</small>${del?`<div class="row"><button data-editev="${e.id}">Edit</button><button data-del="events" data-id="${e.id}">Delete</button></div>`:''}</div>`;
 function conflicts(){
  const out=[],all=db.classes.flatMap(c=>c.slots.map(t=>({c,...t})));
  all.forEach((a,i)=>all.slice(i+1).forEach(b=>{
@@ -110,10 +123,11 @@ Calendar(){
  return `<div class="banner" id="banner">${banner()}</div><div class="head"><button data-month="-1" aria-label="Previous month">‹</button><h1>${first.toLocaleString('en',{month:'long',year:'numeric'})}</h1><button data-month="1" aria-label="Next month">›</button></div>
  <div class="cal">${cells}</div><small>● class &nbsp; <span class="evt">●</span> event — tap a day · swipe to change month</small>
  ${popup?`<div class="shade"><div class="pop" role="dialog" aria-modal="true"><h2>${new Date(day+'T00:00').toLocaleDateString('en',{weekday:'long',month:'long',day:'numeric'})}</h2>
- ${list.length?`<small>${list.length} class${list.length>1?'es':''} · ${hrs(total)}</small>`:''}${list.map(x=>card(x,1)).join('')}${ev.map(e=>evCard(e)).join('')}${list.length||ev.length?'':'<p>Nothing scheduled.</p>'}
+ ${list.length?`<small>${list.length} class${list.length>1?'es':''} · ${hrs(total)}</small>`:''}${list.map(x=>card(x,1)).join('')}${(db.skips[day]||[]).map(id=>db.classes.find(c=>c.id==id)).filter(Boolean).map(c=>`<div class="card"><s>${esc(title(c))}</s><br><small>Cancelled on this day</small><div class="row"><button data-restore="${c.id}">Restore</button></div></div>`).join('')}${ev.map(e=>evCard(e)).join('')}${list.length||ev.length?'':'<p>Nothing scheduled.</p>'}
  <div class="row"><button class="main" id="addHere">+ Add on this date</button><button id="close">Close</button></div></div></div>`:''}`},
 Events(){
- return `<h1>School events</h1><form id="evf"><input name="title" placeholder="Event, exam or deadline" required><input type="date" name="date" required><input type="time" name="time"><button class="main">Add event</button></form>
+ const v=db.events.find(e=>e.id==editEv)||{};
+ return `<h1>${v.id?'Edit event':'School events'}</h1><form id="evf"><input name="title" placeholder="Event, exam or deadline" required value="${esc(v.title)}"><input type="date" name="date" required value="${esc(v.date)}"><input type="time" name="time" value="${esc(v.time)}"><button class="main">${v.id?'Save changes':'Add event'}</button>${v.id?'<button type="button" id="cancelEv">Cancel</button>':''}</form>
  ${[...db.events].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>evCard(e,1)).join('')}`},
 Summary(){
  const weekly=db.classes.filter(c=>!c.date),units=weekly.reduce((n,c)=>n+Number(c.units||0),0);
@@ -131,7 +145,16 @@ Settings(){
  <div id="slots">${c.slots.map(t=>slotRow(t,once)).join('')}</div><button type="button" id="more">+ Another time</button>
  <button class="main">${c.id?'Save changes':'Add schedule'}</button>${c.id?'<button type="button" id="cancel">Cancel</button>':''}</form>
  <h2>Saved schedules</h2>${db.classes.map(x=>`<div class="card"><b>${esc(title(x))}</b><br><small>${x.slots.map(t=>`${x.date||t.days.map(d=>SH[d]).join(', ')} · ${t12(t.start)} – ${t12(t.end)}`).join('<br>')}${x.room?'<br>'+esc(x.room):''}${x.units?' · '+esc(x.units)+' units':''}</small><div class="row"><button data-edit="${x.id}">Edit</button><button data-del="classes" data-id="${x.id}">Delete</button></div></div>`).join('')||'<p>None yet.</p>'}
- <h2>Backup</h2><p><small>Data stays on this device. Restoring replaces it.</small></p><div class="row"><button id="exp">Export backup</button></div><p><label>Restore <input type="file" id="imp" accept=".json"></label></p>`}
+ <h2>More</h2>
+ <details><summary>Semester and reminders</summary><form id="pref"><label>Your name <input name="name" value="${esc(db.settings.name)}"></label><label>Classes start <input type="date" name="from" value="${db.settings.from}"></label><label>Classes end <input type="date" name="to" value="${db.settings.to}"></label>
+ <label>Remind me <select name="remind">${[5,10,15,30,60].map(n=>`<option value="${n}" ${db.settings.remind==n?'selected':''}>${n} minutes before</option>`).join('')}</select></label><button class="main">Save</button></form>
+ <p><small>For alarms even when this app is closed, export to your phone's calendar app and open the file. Export again after changes, and delete the old entries first.</small></p><button id="ics">Export reminders (.ics)</button></details>
+ <details><summary>Theme</summary><div class="row">${['#1d4ed8','#7c3aed','#db2777','#059669','#ea580c','#334155'].map(c=>`<button class="swatch" data-color="${c}" style="background:${c}" aria-label="Color ${c}"></button>`).join('')}</div>
+ <p><label>Any color <input type="color" id="color" value="${db.settings.color}"></label></p><p><label><input type="checkbox" id="dark" ${db.settings.dark?'checked':''}> Dark mode</label></p>
+ <p><label>Background picture <input type="file" id="bg" accept="image/*"></label></p><button id="nobg">Remove picture</button></details>
+ <details><summary>Auto-fill from text</summary><p><small>One class per line: Code | Subject | Units | Time | Day | Room. Check AM and PM after adding.</small></p>
+ <textarea id="paste" placeholder="GEC 3 | Ethics | 3 | 1:00-2:30 | TTH | B408"></textarea><button class="main" id="fill">Fill schedule</button></details>
+ <h2>Backup</h2><p><small>Data stays on this device. Restoring replaces it.</small></p><div class="row"><button id="exp">Export backup</button></div><p><label>Restore <input type="file" id="imp" accept=".json"></label></p><p><small>Background picture is not included in backups.</small></p><button id="blank">Start blank (delete all)</button>`}
 };
 function banner(){
  const now=new Date(),t=now.getHours()*60+now.getMinutes();
@@ -144,11 +167,76 @@ function banner(){
   const label=live?'<span class="dot"></span>Ongoing · ends in '+span(mins(x.end)-t):i==0?'Next class in '+span(left):'Next: '+(i==1?'Tomorrow':DAYS[d.getDay()]);
   line=`<div>${label}</div><b>${esc(title(x.c))}</b><div>${t12(x.start)} – ${t12(x.end)}${x.c.room?' · '+esc(x.c.room):''}</div>`;
  }
- return `<h1>${hi}!</h1>${line||'<div>No upcoming classes.</div>'}`;
+ return `<h1>${hi}${db.settings.name?', '+esc(db.settings.name):''}!</h1>${line||'<div>No upcoming classes.</div>'}`;
+}
+const BG='classmate-bg';
+function theme(){
+ const b=document.body,t=db.settings;let img='';try{img=localStorage.getItem(BG)||''}catch(e){}
+ document.documentElement.style.setProperty('--ac',t.color);
+ b.classList.toggle('dark',t.dark);b.classList.toggle('hasbg',!!img);b.style.backgroundImage=img?`url("${img}")`:'';
+}
+// text -> classes. Times without AM/PM: 7-11 is morning, 12-6 is afternoon.
+function parseDays(v){
+ const out=new Set(),re=/SUNDAY|SUN|MONDAY|MON|TUESDAY|TUE|WEDNESDAY|WED|THURSDAY|THURS|THU|TH|FRIDAY|FRI|SATURDAY|SAT|M|T|W|F|S/y;
+ for(const part of v.toUpperCase().split(/[\s\/,&-]+/).filter(Boolean)){
+  re.lastIndex=0;
+  while(re.lastIndex<part.length){const m=re.exec(part);if(!m)return [];const k=m[0];out.add(k.startsWith('TH')?4:k.startsWith('SU')?0:({M:1,T:2,W:3,F:5,S:6})[k[0]])}
+ }
+ return [...out];
+}
+function parseTime(v){
+ const m=v.trim().match(/^(\d{1,2})(?::(\d\d))?\s*([ap]\.?m\.?)?$/i);if(!m)return null;
+ let h=+m[1];const min=+(m[2]||0);
+ if(h>23||min>59)return null;
+ if(m[3])h=h%12+(m[3][0].toLowerCase()=='p'?12:0);else if(h<7)h+=12;
+ return String(h).padStart(2,'0')+':'+String(min).padStart(2,'0');
+}
+function parseLine(line){
+ const f=line.split(/\||\t/).map(x=>x.trim());if(f.length<5)return null;
+ const [code,name,units,time,dayText,room='']=f;
+ const times=time.split('/').map(r=>r.split(/\s*[-–]\s*/).map(parseTime));
+ const groups=times.length>1?dayText.split('/'):[dayText];
+ if(!name||groups.length!=times.length)return null;
+ const slots=times.map((t,i)=>({days:parseDays(groups[i]),start:t[0],end:t[1]}));
+ if(slots.some(t=>!t.days.length||!t.start||!t.end||t.end<=t.start))return null;
+ return {id:uid(),code,name,units:Number(units)||0,room,slots};
+}
+function autofill(){
+ const lines=paste.value.split('\n').map(x=>x.trim()).filter(Boolean),ok=[],bad=[];
+ lines.forEach(l=>{const c=parseLine(l);c?ok.push(c):bad.push(l)});
+ if(!ok.length)return alert('No class could be read. Follow the format shown.');
+ const preview=ok.map(c=>title(c)+': '+c.slots.map(t=>t.days.map(d=>SH[d]).join(',')+' '+t12(t.start)+'-'+t12(t.end)).join('; ')).join('\n');
+ if(!confirm('Add these?\n\n'+preview+(bad.length?'\n\nCould not read:\n'+bad.join('\n'):'')))return;
+ for(const c of ok){const i=db.classes.findIndex(x=>!x.date&&c.code&&x.code==c.code);if(i<0)db.classes.push(c);else db.classes[i]={...c,id:db.classes[i].id}}
+ tab='Calendar';save();
+}
+function makeICS(){
+ const {from,to,remind}=db.settings,today=iso(),begin=from>today?from:today;
+ const add=(d,n)=>{const x=new Date(d+'T00:00');x.setDate(x.getDate()+n);return iso(x)};
+ const end=to||add(begin,150),stamp=(d,t)=>d.replace(/-/g,'')+'T'+t.replace(':','')+'00';
+ const text=v=>String(v).replace(/[\\;,]/g,'\\$&').replace(/\n/g,' ');
+ const out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Class Schedule//EN'];
+ const event=(id,name,room,start,stop,extra=[])=>out.push('BEGIN:VEVENT','UID:'+id+'@classschedule','DTSTAMP:'+stamp(today,'00:00'),'SUMMARY:'+text(name),'LOCATION:'+text(room),'DTSTART:'+start,'DTEND:'+stop,...extra,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+text(name),'TRIGGER:-PT'+remind+'M','END:VALARM','END:VEVENT');
+ db.classes.forEach(c=>c.slots.forEach((t,i)=>{
+  if(c.date){if(c.date>=today)event(c.id+i,title(c),c.room,stamp(c.date,t.start),stamp(c.date,t.end));return}
+  const days=[];for(let d=begin;d<=end;d=add(d,1))if(t.days.includes(new Date(d+'T00:00').getDay()))days.push(d);
+  if(!days.length)return;
+  const skip=days.filter(d=>(db.skips[d]||[]).includes(c.id));
+  event(c.id+i,title(c),c.room,stamp(days[0],t.start),stamp(days[0],t.end),['RRULE:FREQ=WEEKLY;BYDAY='+t.days.map(d=>['SU','MO','TU','WE','TH','FR','SA'][d]).join(',')+';UNTIL='+stamp(end,'23:59'),...skip.map(d=>'EXDATE:'+stamp(d,t.start))]);
+ }));
+ db.events.filter(e=>e.date>=today).forEach(e=>{const t=e.time||'08:00';event(e.id,e.title,'',stamp(e.date,t),stamp(e.date,t))});
+ return out.concat('END:VCALENDAR').join('\r\n');
+}
+function download(name,type,data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()}
+function setBg(file){
+ const img=new Image(),url=URL.createObjectURL(file);
+ img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  try{localStorage.setItem(BG,c.toDataURL('image/jpeg',.75));theme()}catch(e){alert('That picture is too large to save.')}};
+ img.onerror=()=>alert('That file is not a picture.');img.src=url;
 }
 let seen='',wasOpen=false,slide='';
 function render(){
- const view=tab+editing,fresh=view!=seen;
+ theme();const view=tab+editing+editEv,fresh=view!=seen;
  app.className=[fresh?'enter':'',popup&&!wasOpen?'opening':'',slide].join(' ').trim();
  app.innerHTML=views[tab]();seen=view;wasOpen=popup;slide='';
  nav.innerHTML=TABS.map(t=>`<button data-tab="${t}" class="${t==tab?'on':''}">${t}</button>`).join('');
@@ -161,7 +249,16 @@ document.addEventListener('touchend',e=>{if(sx===null)return;const dx=e.changedT
 document.addEventListener('click',e=>{
  if(e.target.classList.contains('shade')){popup=false;return render()}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.tab){tab=d.tab;editing=null;popup=false;render()}
+ if(d.skip){(db.skips[day]||=[]).push(d.skip);save()}
+ else if(d.restore){db.skips[day]=db.skips[day].filter(i=>i!=d.restore);save()}
+ else if(d.editev){editEv=d.editev;render();scrollTo(0,0)}
+ else if(b.id=='cancelEv'){editEv=null;render()}
+ else if(d.color){db.settings.color=d.color;save()}
+ else if(b.id=='nobg'){try{localStorage.removeItem(BG)}catch(e){}theme()}
+ else if(b.id=='fill')autofill()
+ else if(b.id=='ics')download('class-reminders.ics','text/calendar',makeICS())
+ else if(b.id=='blank'){if(confirm('Delete ALL schedules and events on this device?')){db.classes=[];db.events=[];db.skips={};save()}}
+ else if(d.tab){tab=d.tab;editing=null;editEv=null;popup=false;render()}
  else if(d.date){day=d.date;popup=true;render()}
  else if(d.month){move(Number(d.month))}
  else if(b.id=='close'){popup=false;render()}
@@ -174,7 +271,18 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target,o=Object.fromEntries(new FormData(f));
- if(f.id=='evf'){db.events.push({id:uid(),...o});return save()}
+ if(f.id=='evf'){
+  const i=db.events.findIndex(x=>x.id==editEv),item={id:i<0?uid():editEv,...o};
+  if(i<0)db.events.push(item);else db.events[i]=item;
+  editEv=null;save();
+  const hit=item.time&&onDate(item.date).find(x=>item.time>=x.start&&item.time<x.end);
+  if(hit)alert('Saved. Note: this is during '+title(hit.c)+'.');
+  return;
+ }
+ if(f.id=='pref'){
+  if(o.from&&o.to&&o.to<o.from)return alert('Semester end must be after the start.');
+  db.settings=cleanSettings({...db.settings,...o});save();return alert('Saved.');
+ }
  const once=o.repeat=='once';
  if(once&&!o.date)return alert('Pick a date.');
  const list=[...f.querySelectorAll('.slot')].map(r=>({days:once?[]:[...r.querySelectorAll(':checked')].map(i=>+i.value),start:r.querySelector('.start').value,end:r.querySelector('.end').value}));
@@ -192,6 +300,9 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key=='Escape'&&popup){popup=false;render()}});
 document.addEventListener('change',async e=>{
+ if(e.target.id=='color'){db.settings.color=e.target.value;save()}
+ if(e.target.id=='dark'){db.settings.dark=e.target.checked;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}theme()}
+ if(e.target.id=='bg'&&e.target.files[0])setBg(e.target.files[0]);
  if(e.target.id=='repeat'){const once=e.target.value=='once';dt.hidden=!once;document.querySelectorAll('.days').forEach(x=>x.hidden=once)}
  if(e.target.id=='imp'){try{const x=convert(JSON.parse(await e.target.files[0].text()));if(!x)throw 0;
   if(confirm('Replace current data with this backup?')){db=x;save();alert('Restored.')}}catch(err){alert('That is not a valid backup file.')}}
