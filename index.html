@@ -80,6 +80,20 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
 .drop-zone{display:block;text-align:center;border:2px dashed var(--ac);border-radius:14px;padding:18px;cursor:pointer;color:var(--ac)}
 .drop-zone input{position:absolute;opacity:0;width:1px;height:1px}
 #status{font-weight:600;color:var(--ac)}
+/* glass layer */
+:root{--card:rgba(255,255,255,.68);--line:rgba(120,140,190,.28);--glass:blur(18px) saturate(160%);--fg:#131a2e;--mut:#46506b}
+body{background:var(--bg) fixed;min-height:100vh}
+body:not(.hasbg){background-image:radial-gradient(circle at 12% 8%,color-mix(in srgb,var(--ac) 40%,transparent),transparent 42%),radial-gradient(circle at 92% 38%,color-mix(in srgb,var(--ac) 28%,#7dd3fc55),transparent 40%),radial-gradient(circle at 20% 88%,color-mix(in srgb,var(--ac) 30%,transparent),transparent 45%)}
+body.dark{--card:rgba(22,30,50,.68);--line:rgba(190,205,255,.16);--fg:#eef2ff;--mut:#b8c2dc}
+.card,.calbox,#sf,#evf,nav,.tiles button,.head button{background:var(--card);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border-top:1px solid #ffffff80;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.card{border-left:4px solid var(--hue,var(--ac))}
+.pop{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid #ffffff66}
+.banner{background:linear-gradient(135deg,color-mix(in srgb,var(--ac) 92%,transparent),color-mix(in srgb,var(--ac) 72%,transparent));backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid #ffffff59;text-shadow:0 1px 3px #0000004d}
+body.hasbg #app>h1,body.hasbg #app>h2,body.hasbg #app>small,body.hasbg #app>p,body.hasbg #app>label{background:var(--card);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border-radius:10px;padding:5px 10px;color:var(--fg)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tiles button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:16px;border-radius:20px;min-height:118px;box-shadow:0 10px 28px #0f172a17}
+.tiles span{font-size:28px}.tiles small{font-weight:400}
+#back{margin-bottom:4px}
 </style></head><body><main id="app"></main><nav id="nav"></nav>
 <script>
 const KEY='classmate-v2',DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],SH=DAYS.map(d=>d.slice(0,3)),TABS=['Calendar','Events','Summary','Settings'];
@@ -104,14 +118,14 @@ function cleanSettings(v){
 function convert(x){
  if(!x||!Array.isArray(x.classes)||!Array.isArray(x.events))return null;
  const clean=i=>String(i||uid()).replace(/\W/g,'');
- return {settings:cleanSettings(x.settings),skips:x.skips&&typeof x.skips=='object'?x.skips:{},events:x.events.map(e=>({...e,id:clean(e.id)})),classes:x.classes.map(c=>c.slots?{...c,id:clean(c.id),slots:c.slots.map(t=>({days:t.days.map(Number),start:t.start,end:t.end}))}
+ return {att:x.att&&typeof x.att=='object'?x.att:{},settings:cleanSettings(x.settings),skips:x.skips&&typeof x.skips=='object'?x.skips:{},events:x.events.map(e=>({...e,id:clean(e.id)})),classes:x.classes.map(c=>c.slots?{...c,id:clean(c.id),slots:c.slots.map(t=>({days:t.days.map(Number),start:t.start,end:t.end}))}
   :{id:clean(c.id),code:'',name:c.name,units:0,room:c.room||'',...(c.date?{date:c.date,slots:[{days:[],start:c.start,end:c.end}]}:{slots:[{days:[Number(c.day)],start:c.start,end:c.end}]})})};
 }
 function initial(){
  const old=convert(read('classmate-v1'));
- return {settings:{...DEF},skips:{},classes:[...START(),...(old?old.classes.filter(c=>c.date):[])],events:old?old.events:[]};
+ return {att:{},settings:{...DEF},skips:{},classes:[...START(),...(old?old.classes.filter(c=>c.date):[])],events:old?old.events:[]};
 }
-let db=convert(read(KEY))||initial(),tab='Calendar',day=iso(),month=day.slice(0,7),editing=null,popup=false,editEv=null;
+let db=convert(read(KEY))||initial(),tab='Calendar',day=iso(),month=day.slice(0,7),editing=null,popup=false,editEv=null,page='';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Could not save on this device.')}render()};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const mins=t=>{const [h,m]=t.split(':');return h*60+ +m};
@@ -168,25 +182,34 @@ Summary(){
  <h2>Time conflicts</h2><div class="card">${bad.length?bad.map(b=>`<div class="warn">${esc(b)}</div>`).join(''):'None found.'}</div>`},
 Settings(){
  const c=db.classes.find(x=>x.id==editing)||{slots:[undefined]},once=editing=='new'||!!c.date;
- return `<h1>${c.id?'Edit schedule':'Add schedule'}</h1><form id="sf"><input name="code" placeholder="Course code (optional)" value="${esc(c.code)}"><input name="name" placeholder="Subject or activity" required value="${esc(c.name)}">
+ if(!page)return `<h1>Settings</h1><div class="tiles">${PAGES.map(([id,icon,label,sub])=>`<button data-page="${id}"><span>${icon}</span><b>${label}</b><small>${sub}</small></button>`).join('')}</div>`;
+ const back='<button id="back">‹ Settings</button>';
+ if(page=='schedule')return back+`<h1>${c.id?'Edit schedule':'Add schedule'}</h1><form id="sf"><input name="code" placeholder="Course code (optional)" value="${esc(c.code)}"><input name="name" placeholder="Subject or activity" required value="${esc(c.name)}">
  <input name="units" type="number" min="0" step="0.5" placeholder="Units (optional)" value="${esc(c.units)}"><input name="room" placeholder="Room (optional)" value="${esc(c.room)}">
  <label>Repeat <select name="repeat" id="repeat"><option value="weekly">Every week</option><option value="once" ${once?'selected':''}>One date only</option></select></label>
  <label id="dt" ${once?'':'hidden'}>Date <input type="date" name="date" value="${c.date||day}"></label>
  <div id="slots">${c.slots.map(t=>slotRow(t,once)).join('')}</div><button type="button" id="more">+ Another time</button>
  <button class="main">${c.id?'Save changes':'Add schedule'}</button>${c.id?'<button type="button" id="cancel">Cancel</button>':''}</form>
  <h2>Saved schedules</h2>${db.classes.map(x=>`<div class="card"><b>${esc(title(x))}</b><br><small>${x.slots.map(t=>`${x.date||t.days.map(d=>SH[d]).join(', ')} · ${t12(t.start)} – ${t12(t.end)}`).join('<br>')}${x.room?'<br>'+esc(x.room):''}${x.units?' · '+esc(x.units)+' units':''}</small><div class="row"><button data-edit="${x.id}">Edit</button><button data-del="classes" data-id="${x.id}">Delete</button></div></div>`).join('')||'<p>None yet.</p>'}
- <h2>More</h2>
- <details><summary>Semester and reminders</summary><form id="pref"><label>Your name <input name="name" value="${esc(db.settings.name)}"></label><label>Classes start <input type="date" name="from" value="${db.settings.from}"></label><label>Classes end <input type="date" name="to" value="${db.settings.to}"></label>
+ `;
+ if(page=='attendance'){
+  const list=onDate(day);
+  return back+`<h1>Attendance</h1><label>Date <input type="date" id="attDay" value="${day}"></label>
+  ${list.map(x=>{const k=day+'|'+x.c.id;return `<div class="card" style="--hue:${hue(x.c)}"><b>${esc(title(x.c))}</b><br><small>${t12(x.start)} – ${t12(x.end)}</small><div class="row">${['Present','Late','Absent'].map(v=>`<button data-mark="${v}" data-id="${x.c.id}" class="${db.att[k]==v?'on':''}">${v}</button>`).join('')}</div></div>`}).join('')||'<p>No classes on this date.</p>'}
+  <h2>Records</h2>${db.classes.map(c=>{const v=Object.entries(db.att).filter(([k])=>k.split('|')[1]==c.id).map(x=>x[1]),n=t=>v.filter(y=>y==t).length;
+   return v.length?`<div class="card" style="--hue:${hue(c)}"><b>${esc(title(c))}</b><br>Present ${n('Present')} · Late ${n('Late')} · Absent ${n('Absent')}<br><small>${Math.round(100*(v.length-n('Absent'))/v.length)}% attended</small></div>`:''}).join('')||'<p>No records yet.</p>'}`;
+ }
+ if(page=='semester')return back+`<h1>Semester and reminders</h1><div class="card"><form id="pref"><label>Your name <input name="name" value="${esc(db.settings.name)}"></label><label>Classes start <input type="date" name="from" value="${db.settings.from}"></label><label>Classes end <input type="date" name="to" value="${db.settings.to}"></label>
  <label>Remind me <select name="remind">${[5,10,15,30,60].map(n=>`<option value="${n}" ${db.settings.remind==n?'selected':''}>${n} minutes before</option>`).join('')}</select></label><button class="main">Save</button></form>
- <p><small>For alarms even when this app is closed, export to your phone's calendar app and open the file. Export again after changes, and delete the old entries first.</small></p><button id="ics">Export reminders (.ics)</button></details>
- <details><summary>Theme</summary><div class="row">${['#1d4ed8','#7c3aed','#db2777','#059669','#ea580c','#334155'].map(c=>`<button class="swatch" data-color="${c}" style="background:${c}" aria-label="Color ${c}"></button>`).join('')}</div>
+ <p><small>For alarms even when this app is closed, export to your phone's calendar app and open the file. Export again after changes, and delete the old entries first.</small></p><button id="ics">Export reminders (.ics)</button></div>`;
+ if(page=='theme')return back+`<h1>Theme</h1><div class="card"><div class="row">${['#1d4ed8','#7c3aed','#db2777','#059669','#ea580c','#334155'].map(c=>`<button class="swatch" data-color="${c}" style="background:${c}" aria-label="Color ${c}"></button>`).join('')}</div>
  <p><label>Any color <input type="color" id="color" value="${db.settings.color}"></label></p><p><label><input type="checkbox" id="dark" ${db.settings.dark?'checked':''}> Dark mode</label></p>
- <p><label>Background picture <input type="file" id="bg" accept="image/*"></label></p><button id="nobg">Remove picture</button></details>
- <details ${note?'open':''}><summary>Auto-fill from picture or text</summary>
+ <p><label>Background picture <input type="file" id="bg" accept="image/*"></label></p><button id="nobg">Remove picture</button></div>`;
+ if(page=='fill')return back+`<h1>Auto-fill</h1><div class="card">
  <label class="drop-zone">📷 Upload a picture of your schedule<input type="file" id="shot" accept="image/*"></label><p id="status" role="status">${esc(note)}</p>
  <p><small>Internet is needed the first time. The picture is read on your phone. Format: Code | Subject | Units | Time | Day | Room</small></p>
- <textarea id="paste" placeholder="GEC 3 | Ethics | 3 | 1:00-2:30 | TTH | B408">${esc(draft)}</textarea><label><input type="checkbox" id="replace" checked> Replace my current weekly classes</label><button class="main" id="fill">Fill schedule</button></details>
- <h2>Backup</h2><p><small>Data stays on this device. Restoring replaces it.</small></p><div class="row"><button id="exp">Export backup</button></div><p><label>Restore <input type="file" id="imp" accept=".json"></label></p><p><small>Background picture is not included in backups.</small></p><button id="blank">Start blank (delete all)</button>`}
+ <textarea id="paste" placeholder="GEC 3 | Ethics | 3 | 1:00-2:30 | TTH | B408">${esc(draft)}</textarea><label><input type="checkbox" id="replace" checked> Replace my current weekly classes</label><button class="main" id="fill">Fill schedule</button></div>`;
+ return back+`<h1>Backup</h1><div class="card"><p><small>Data stays on this device. Restoring replaces it.</small></p><div class="row"><button id="exp">Export backup</button></div><p><label>Restore <input type="file" id="imp" accept=".json"></label></p><p><small>Background picture is not included in backups.</small></p><button id="blank">Start blank (delete all)</button></div>`}
 };
 function banner(){
  const now=new Date(),t=now.getHours()*60+now.getMinutes();
@@ -316,9 +339,10 @@ async function readPicture(file){
   const box=document.getElementById('paste');if(box)box.value=draft;
  }catch(e){say('Could not read the picture. The first use needs internet.')}
 }
+const PAGES=[['schedule','📅','Schedules','Add, edit or delete'],['attendance','✅','Attendance','Mark and review'],['fill','📷','Auto-fill','From a picture'],['semester','⏰','Reminders','Semester and alarms'],['theme','🎨','Theme','Colors and picture'],['backup','💾','Backup','Save or restore']];
 let seen='',wasOpen=false,slide='';
 function render(){
- theme();const view=tab+editing+editEv,fresh=view!=seen;
+ theme();const view=tab+editing+editEv+page,fresh=view!=seen;
  app.className=[fresh?'enter':'',popup&&!wasOpen?'opening':'',slide].join(' ').trim();
  app.innerHTML=views[tab]();seen=view;wasOpen=popup;slide='';
  nav.innerHTML=TABS.map(t=>`<button data-tab="${t}" class="${t==tab?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[t]}</svg>${t}</button>`).join('');
@@ -339,12 +363,15 @@ document.addEventListener('click',e=>{
  else if(b.id=='nobg'){try{localStorage.removeItem(BG)}catch(e){}theme()}
  else if(b.id=='fill')autofill()
  else if(b.id=='ics')download('class-reminders.ics','text/calendar',makeICS())
- else if(b.id=='blank'){if(confirm('Delete ALL schedules and events on this device?')){db.classes=[];db.events=[];db.skips={};save()}}
- else if(d.tab){tab=d.tab;editing=null;editEv=null;popup=false;render()}
+ else if(b.id=='blank'){if(confirm('Delete ALL schedules and events on this device?')){db.classes=[];db.events=[];db.skips={};db.att={};save()}}
+ else if(d.page){page=d.page;render();scrollTo(0,0)}
+ else if(b.id=='back'){page='';editing=null;render()}
+ else if(d.mark){const k=day+'|'+d.id;if(db.att[k]==d.mark)delete db.att[k];else db.att[k]=d.mark;save()}
+ else if(d.tab){tab=d.tab;page='';editing=null;editEv=null;popup=false;render()}
  else if(d.date){day=d.date;popup=true;render()}
  else if(d.month){move(Number(d.month))}
  else if(b.id=='close'){popup=false;render()}
- else if(b.id=='addHere'||d.edit){editing=d.edit||'new';tab='Settings';popup=false;render();scrollTo(0,0)}
+ else if(b.id=='addHere'||d.edit){editing=d.edit||'new';tab='Settings';page='schedule';popup=false;render();scrollTo(0,0)}
  else if(b.id=='cancel'){editing=null;render()}
  else if(b.id=='more'){slots.insertAdjacentHTML('beforeend',slotRow(undefined,repeat.value=='once'))}
  else if(b.classList.contains('drop')){if(slots.children.length>1)b.closest('.slot').remove();else alert('Keep at least one time.')}
@@ -382,6 +409,7 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key=='Escape'&&popup){popup=false;render()}});
 document.addEventListener('change',async e=>{
+ if(e.target.id=='attDay'){day=e.target.value||iso();month=day.slice(0,7);render()}
  if(e.target.id=='color'){db.settings.color=e.target.value;save()}
  if(e.target.id=='dark'){db.settings.dark=e.target.checked;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}theme()}
  if(e.target.id=='bg'&&e.target.files[0])setBg(e.target.files[0]);
